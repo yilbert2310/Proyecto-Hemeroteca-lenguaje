@@ -9,6 +9,7 @@ import {
     updateConsultationRequest,
     deleteConsultationRequest
 } from '../services/consultationRequest.service.js';
+import { handlePrismaError } from '../utils/prismaError.utils.js';
 
 export const getConsultationRequestsController = async (req, res) => {
     try {
@@ -27,11 +28,7 @@ export const getConsultationRequestsController = async (req, res) => {
         const requests = await getAllConsultationRequests(status || undefined);
         return res.status(200).json({ total: requests.length, data: requests });
     } catch (error) {
-        return res.status(500).json({
-            message: 'Error al listar solicitudes de consulta',
-            type: 'error',
-            error: error.message
-        });
+        return handlePrismaError(error, res, { fallbackMessage: 'Error al listar solicitudes de consulta' });
     }
 };
 
@@ -52,22 +49,11 @@ export const createConsultationRequestController = async (req, res) => {
             data: newRequest
         });
     } catch (error) {
-        if (error.code === '23505') {
-            return res.status(409).json({
-                message: 'Ya existe una solicitud con ese código de ticket (ticket_code)',
-                type: 'error'
-            });
-        }
-        if (error.code === '23503') {
-            return res.status(400).json({
-                message: 'El reader_id o attended_by indicado no existe',
-                type: 'error'
-            });
-        }
-        return res.status(500).json({
-            message: 'Error al registrar la solicitud de consulta',
-            type: 'error',
-            error: error.message
+        return handlePrismaError(error, res, {
+            uniqueMessage: 'Ya existe una solicitud con ese código de ticket (ticket_code)',
+            fkMessage: 'El reader_id o attended_by indicado no existe',
+            fkStatus: 400,
+            fallbackMessage: 'Error al registrar la solicitud de consulta'
         });
     }
 };
@@ -75,7 +61,7 @@ export const createConsultationRequestController = async (req, res) => {
 export const updateConsultationRequestController = async (req, res) => {
     try {
         const id = Number(req.params.id);
-        if (Number.isNaN(id) || id <= 0) {
+        if (!Number.isInteger(id) || id <= 0) {
             return res.status(400).json({ message: 'El ID debe ser un número válido', type: 'error' });
         }
 
@@ -99,22 +85,12 @@ export const updateConsultationRequestController = async (req, res) => {
             data: updatedRequest
         });
     } catch (error) {
-        if (error.code === '23505') {
-            return res.status(409).json({
-                message: 'Conflicto de datos únicos al actualizar solicitud',
-                type: 'error'
-            });
-        }
-        if (error.code === '23503') {
-            return res.status(400).json({
-                message: 'Referencia de usuario o lector inválida',
-                type: 'error'
-            });
-        }
-        return res.status(500).json({
-            message: 'Error al actualizar la solicitud de consulta',
-            type: 'error',
-            error: error.message
+        return handlePrismaError(error, res, {
+            uniqueMessage: 'Conflicto de datos únicos al actualizar solicitud',
+            fkMessage: 'Referencia de usuario o lector inválida',
+            fkStatus: 400,
+            notFoundMessage: 'Solicitud de consulta no encontrada',
+            fallbackMessage: 'Error al actualizar la solicitud de consulta'
         });
     }
 };
@@ -122,7 +98,7 @@ export const updateConsultationRequestController = async (req, res) => {
 export const deleteConsultationRequestController = async (req, res) => {
     try {
         const id = Number(req.params.id);
-        if (Number.isNaN(id) || id <= 0) {
+        if (!Number.isInteger(id) || id <= 0) {
             return res.status(400).json({ message: 'El ID debe ser un número válido', type: 'error' });
         }
 
@@ -136,16 +112,11 @@ export const deleteConsultationRequestController = async (req, res) => {
             data: deletedRequest
         });
     } catch (error) {
-        if (error.code === '23503') {
-            return res.status(409).json({
-                message: 'No se puede eliminar: esta solicitud tiene ejemplares entregados asociados',
-                type: 'error'
-            });
-        }
-        return res.status(500).json({
-            message: 'Error al eliminar la solicitud de consulta',
-            type: 'error',
-            error: error.message
+        return handlePrismaError(error, res, {
+            fkMessage: 'No se puede eliminar: esta solicitud tiene ejemplares entregados asociados',
+            fkStatus: 409,
+            notFoundMessage: 'Solicitud de consulta no encontrada',
+            fallbackMessage: 'Error al eliminar la solicitud de consulta'
         });
     }
 };

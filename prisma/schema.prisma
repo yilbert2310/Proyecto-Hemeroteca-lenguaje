@@ -1,0 +1,295 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model roles {
+  id          Int       @id @default(autoincrement())
+  name        String    @unique @db.VarChar(50)
+  description String?   @db.VarChar(150)
+  is_active   Boolean   @default(true)
+  created_at  DateTime  @default(now()) @db.Timestamp(6)
+  updated_at  DateTime? @db.Timestamp(6)
+  users       users[]
+}
+
+model users {
+  id                                        Int                     @id @default(autoincrement())
+  role_id                                   Int
+  document_id                               String                  @unique @db.VarChar(20)
+  first_name                                String                  @db.VarChar(60)
+  last_name                                 String                  @db.VarChar(60)
+  gender                                    user_gender             @default(male)
+  email                                     String                  @unique @db.VarChar(100)
+  password_hash                             String                  @db.VarChar(255)
+  phone                                     String?                 @db.VarChar(20)
+  status                                    user_status             @default(active)
+  last_login                                DateTime?               @db.Timestamp(6)
+  created_at                                DateTime                @default(now()) @db.Timestamp(6)
+  updated_at                                DateTime?               @db.Timestamp(6)
+  consultation_requests                     consultation_requests[]
+  editions                                  editions[]
+  request_items_request_items_delivered_byTousers request_items[]   @relation("request_items_delivered_byTousers")
+  request_items_request_items_received_byTousers  request_items[]   @relation("request_items_received_byTousers")
+  roles                                     roles                   @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model publications {
+  id              Int              @id @default(autoincrement())
+  issn            String?          @unique @db.VarChar(20)
+  name            String           @unique @db.VarChar(120)
+  publisher_name  String           @db.VarChar(120)
+  origin_city     String           @default("San Cristobal") @db.VarChar(80)
+  type            publication_type @default(newspaper)
+  periodicity     periodicity_type @default(daily)
+  foundation_year Int?
+  description     String?
+  is_active       Boolean          @default(true)
+  created_at      DateTime         @default(now()) @db.Timestamp(6)
+  updated_at      DateTime?        @db.Timestamp(6)
+  editions        editions[]
+}
+
+model editions {
+  id                  Int               @id @default(autoincrement())
+  publication_id      Int
+  cataloged_by        Int
+  edition_number      String            @db.VarChar(30)
+  publication_date    DateTime          @db.Date
+  cover_thumbnail_url String            @db.VarChar(255)
+  page_count          Int
+  is_special_edition  Boolean           @default(false)
+  summary             String?
+  created_at          DateTime          @default(now()) @db.Timestamp(6)
+  updated_at          DateTime?         @db.Timestamp(6)
+  users               users             @relation(fields: [cataloged_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  publications        publications      @relation(fields: [publication_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  headlines           headlines[]
+  physical_copies     physical_copies[]
+
+  @@unique([publication_id, publication_date, edition_number], map: "editions_publication_id_publication_date_edition_number_idx")
+}
+
+model categories {
+  id          Int         @id @default(autoincrement())
+  name        String      @unique @db.VarChar(60)
+  description String?     @db.VarChar(150)
+  is_active   Boolean     @default(true)
+  created_at  DateTime    @default(now()) @db.Timestamp(6)
+  updated_at  DateTime?   @db.Timestamp(6)
+  headlines   headlines[]
+}
+
+model headlines {
+  id           Int        @id @default(autoincrement())
+  edition_id   Int
+  category_id  Int
+  title        String     @db.VarChar(220)
+  subtitle     String?    @db.VarChar(280)
+  section_name String     @db.VarChar(50)
+  page_number  Int
+  author       String?    @db.VarChar(80)
+  created_at   DateTime   @default(now()) @db.Timestamp(6)
+  updated_at   DateTime?  @db.Timestamp(6)
+  categories   categories @relation(fields: [category_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  editions     editions   @relation(fields: [edition_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([edition_id, page_number, title], map: "headlines_edition_id_page_number_title_idx")
+}
+
+model shelves {
+  id                    Int          @id @default(autoincrement())
+  code                  String       @unique @db.VarChar(20)
+  room_name             String       @db.VarChar(60)
+  aisle                 String       @db.VarChar(30)
+  levels_count          Int
+  is_climate_controlled Boolean      @default(false)
+  is_active             Boolean      @default(true)
+  created_at            DateTime     @default(now()) @db.Timestamp(6)
+  updated_at            DateTime?    @db.Timestamp(6)
+  containers            containers[]
+}
+
+model containers {
+  id               Int               @id @default(autoincrement())
+  shelf_id         Int
+  code             String            @unique @db.VarChar(30)
+  shelf_level      Int
+  type             container_type    @default(archive_box)
+  max_capacity     Int               @default(30)
+  date_range_label String            @db.VarChar(80)
+  created_at       DateTime          @default(now()) @db.Timestamp(6)
+  updated_at       DateTime?         @db.Timestamp(6)
+  shelves          shelves           @relation(fields: [shelf_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  physical_copies  physical_copies[]
+}
+
+model physical_copies {
+  id                  Int                @id @default(autoincrement())
+  edition_id          Int
+  container_id        Int
+  call_number         String             @unique @db.VarChar(40)
+  copy_number         Int                @default(1)
+  conservation_status conservation_level @default(optimal)
+  availability_status copy_availability  @default(available)
+  is_complete         Boolean            @default(true)
+  physical_notes      String?
+  created_at          DateTime           @default(now()) @db.Timestamp(6)
+  updated_at          DateTime?          @db.Timestamp(6)
+  containers          containers         @relation(fields: [container_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  editions            editions           @relation(fields: [edition_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  request_items       request_items[]
+
+  @@unique([edition_id, copy_number], map: "physical_copies_edition_id_copy_number_idx")
+}
+
+model readers {
+  id                    Int                     @id @default(autoincrement())
+  document_id           String                  @unique @db.VarChar(20)
+  first_name            String                  @db.VarChar(60)
+  last_name             String                  @db.VarChar(60)
+  phone                 String?                 @db.VarChar(20)
+  email                 String?                 @db.VarChar(100)
+  category              reader_category         @default(general_public)
+  institution           String?                 @db.VarChar(120)
+  status                reader_status           @default(active)
+  created_at            DateTime                @default(now()) @db.Timestamp(6)
+  updated_at            DateTime?               @db.Timestamp(6)
+  consultation_requests consultation_requests[]
+}
+
+model consultation_requests {
+  id             Int             @id @default(autoincrement())
+  ticket_code    String          @unique @db.VarChar(25)
+  reader_id      Int
+  attended_by    Int?
+  origin         request_origin  @default(web_form)
+  scheduled_date DateTime        @db.Date
+  time_slot      time_slot_type  @default(morning)
+  search_topic   String          @db.VarChar(180)
+  status         request_status  @default(pending)
+  staff_notes    String?         @db.VarChar(200)
+  created_at     DateTime        @default(now()) @db.Timestamp(6)
+  updated_at     DateTime?       @db.Timestamp(6)
+  users          users?          @relation(fields: [attended_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  readers        readers         @relation(fields: [reader_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  request_items  request_items[]
+}
+
+model request_items {
+  id                                       Int                   @id @default(autoincrement())
+  request_id                               Int
+  physical_copy_id                         Int
+  delivered_by                             Int?
+  received_by                              Int?
+  reading_table                            String?               @db.VarChar(15)
+  status                                   request_item_status   @default(requested)
+  checkout_condition                       conservation_level?
+  return_condition                         conservation_level?
+  delivered_at                             DateTime?             @db.Timestamp(6)
+  returned_at                              DateTime?             @db.Timestamp(6)
+  return_notes                             String?
+  created_at                               DateTime              @default(now()) @db.Timestamp(6)
+  updated_at                               DateTime?             @db.Timestamp(6)
+  users_request_items_delivered_byTousers  users?                @relation("request_items_delivered_byTousers", fields: [delivered_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  physical_copies                          physical_copies       @relation(fields: [physical_copy_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_request_items_received_byTousers   users?                @relation("request_items_received_byTousers", fields: [received_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  consultation_requests                    consultation_requests @relation(fields: [request_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([request_id, physical_copy_id], map: "request_items_request_id_physical_copy_id_idx")
+}
+
+enum conservation_level {
+  optimal
+  good
+  fragile
+  critical
+}
+
+enum container_type {
+  archive_box
+  protective_folder
+  bound_volume
+  flat_tray
+}
+
+enum copy_availability {
+  available
+  reserved
+  in_room
+  in_restoration
+  retired
+}
+
+enum periodicity_type {
+  daily
+  weekly
+  biweekly
+  monthly
+  irregular
+}
+
+enum publication_type {
+  newspaper
+  magazine
+  official_gazette
+  bulletin
+}
+
+enum reader_category {
+  student
+  researcher
+  journalist
+  senior_citizen
+  general_public
+}
+
+enum reader_status {
+  active
+  suspended
+}
+
+enum request_item_status {
+  requested
+  approved
+  in_room
+  returned
+  cancelled
+}
+
+enum request_origin {
+  web_form
+  front_desk
+}
+
+enum request_status {
+  pending
+  approved
+  in_room
+  completed
+  cancelled
+}
+
+enum time_slot_type {
+  morning
+  afternoon
+  full_day
+}
+
+enum user_gender {
+  male
+  female
+}
+
+enum user_status {
+  active
+  inactive
+  suspended
+  deleted
+}

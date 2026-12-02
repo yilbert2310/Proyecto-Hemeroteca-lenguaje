@@ -1,181 +1,209 @@
-import { pool } from '../config/db.js';
+import { prisma } from '../config/prisma.js';
+
+const EDITION_BASE_SELECT = {
+    id: true,
+    publication_id: true,
+    cataloged_by: true,
+    edition_number: true,
+    publication_date: true,
+    cover_thumbnail_url: true,
+    page_count: true,
+    is_special_edition: true,
+    summary: true,
+    created_at: true,
+    updated_at: true
+};
+
+// Convierte fecha YYYY-MM-DD a Date UTC para columnas PostgreSQL @db.Date
+const toUtcDate = (dateStr) => new Date(`${dateStr}T00:00:00.000Z`);
 
 // GET buscador inteligente de ediciones (?topic= y ?year= opcionales)
 export const getAllEditions = async ({ topic, year } = {}) => {
-    const values = [];
-    const conditions = [];
+    const where = {};
 
-    // Filtro por palabra clave en resumen de edición, título de titular o nombre del periódico
-    if (topic) {
-        values.push(`%${topic.trim()}%`);
-        const idx = values.length;
-        conditions.push(`(e.summary ILIKE $${idx} OR h.title ILIKE $${idx} OR p.name ILIKE $${idx})`);
+    if (typeof topic === 'string' && topic.trim()) {
+        const term = topic.trim();
+        where.OR = [
+            { summary: { contains: term, mode: 'insensitive' } },
+            { publications: { name: { contains: term, mode: 'insensitive' } } },
+            { headlines: { some: { title: { contains: term, mode: 'insensitive' } } } }
+        ];
     }
 
-    // Filtro por año exacto extraído de publication_date
     if (year) {
-        values.push(year);
-        const idx = values.length;
-        conditions.push(`EXTRACT(YEAR FROM e.publication_date) = $${idx}`);
+        where.publication_date = {
+            gte: new Date(Date.UTC(year, 0, 1)),
+            lt: new Date(Date.UTC(year + 1, 0, 1))
+        };
     }
 
-    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const editions = await prisma.editions.findMany({
+        where,
+        select: {
+            ...EDITION_BASE_SELECT,
+            publications: { select: { name: true, issn: true, type: true } },
+            users: { select: { first_name: true, last_name: true } }
+        },
+        orderBy: [{ publication_date: 'desc' }, { id: 'desc' }]
+    });
 
-    const query = `
-    SELECT DISTINCT
-      e.id,
-      e.publication_id,
-      p.name AS publication_name,
-      p.issn AS publication_issn,
-      p.type AS publication_type,
-      e.edition_number,
-      e.publication_date,
-      e.cover_thumbnail_url,
-      e.page_count,
-      e.is_special_edition,
-      e.summary,
-      e.cataloged_by,
-      CONCAT(u.first_name, ' ', u.last_name) AS cataloger_name,
-      e.created_at,
-      e.updated_at
-    FROM editions e
-    INNER JOIN publications p ON e.publication_id = p.id
-    INNER JOIN users u ON e.cataloged_by = u.id
-    LEFT JOIN headlines h ON h.edition_id = e.id
-    ${whereClause}
-    ORDER BY e.publication_date DESC, e.id DESC;
-  `;
-
-    const result = await pool.query(query, values);
-    return result.rows;
+    return editions.map(({ publications, users, ...e }) => ({
+        id: e.id,
+        publication_id: e.publication_id,
+        publication_name: publications.name,
+        publication_issn: publications.issn,
+        publication_type: publications.type,
+        edition_number: e.edition_number,
+        publication_date: e.publication_date,
+        cover_thumbnail_url: e.cover_thumbnail_url,
+        page_count: e.page_count,
+        is_special_edition: e.is_special_edition,
+        summary: e.summary,
+        cataloged_by: e.cataloged_by,
+        cataloger_name: `${users.first_name} ${users.last_name}`,
+        created_at: e.created_at,
+        updated_at: e.updated_at
+    }));
 };
 
-// GET detalle completo de una edición: datos de publicación, titulares y ejemplares físicos
+// GET detalle completo de una edición: publicación, titulares y ejemplares físicos
 export const getEditionById = async (id) => {
-    const editionQuery = `
-    SELECT
-      e.*,
-      p.issn AS publication_issn,
-      p.name AS publication_name,
-      p.publisher_name,
-      p.origin_city,
-      p.type AS publication_type,
-      p.periodicity AS publication_periodicity,
-      CONCAT(u.first_name, ' ', u.last_name) AS cataloger_name
-    FROM editions e
-    INNER JOIN publications p ON e.publication_id = p.id
-    INNER JOIN users u ON e.cataloged_by = u.id
-    WHERE e.id = $1;
-  `;
+    const edition = await prisma.editions.findUnique({
+        where: { id: Number(id) },
+        select: {
+            ...EDITION_BASE_SELECT,
+            publications: {
+                select: {
+                    issn: true,
+                    name: true,
+                    publisher_name: true,
+                    origin_city: true,
+                    type: true,
+                    periodicity: true
+                }
+            },
+            users: { select: { first_name: true, last_name: true } },
+            headlines: {
+                select: {
+                    id: true,
+                    edition_id: true,
+                    category_id: true,
+                    title: true,
+                    subtitle: true,
+                    section_name: true,
+                    page_number: true,
+                    author: true,
+                    created_at: true,
+                    updated_at: true,
+                    categories: { select: { name: true } }
+                },
+                orderBy: [{ page_number: 'asc' }, { id: 'asc' }]
+            },
+            physical_copies: {
+                select: {
+                    id: true,
+                    edition_id: true,
+                    container_id: true,
+                    call_number: true,
+                    copy_number: true,
+                    conservation_status: true,
+                    availability_status: true,
+                    is_complete: true,
+                    physical_notes: true,
+                    created_at: true,
+                    updated_at: true,
+                    containers: {
+                        select: {
+                            code: true,
+                            shelf_level: true,
+                            type: true,
+                            shelves: { select: { code: true, room_name: true, aisle: true } }
+                        }
+                    }
+                },
+                orderBy: [{ copy_number: 'asc' }, { id: 'asc' }]
+            }
+        }
+    });
 
-    const editionResult = await pool.query(editionQuery, [id]);
-    const edition = editionResult.rows[0];
     if (!edition) return null;
 
-    // Consultamos sus titulares asociados junto al nombre de su categoría
-    const headlinesQuery = `
-    SELECT
-      h.id, h.edition_id, h.category_id, c.name AS category_name,
-      h.title, h.subtitle, h.section_name, h.page_number, h.author,
-      h.created_at, h.updated_at
-    FROM headlines h
-    LEFT JOIN categories c ON h.category_id = c.id
-    WHERE h.edition_id = $1
-    ORDER BY h.page_number ASC, h.id ASC;
-  `;
-
-    // Consultamos sus ejemplares físicos junto con su contenedor y estante
-    const copiesQuery = `
-    SELECT
-      pc.id, pc.edition_id, pc.container_id, pc.call_number, pc.copy_number,
-      pc.conservation_status, pc.availability_status, pc.is_complete, pc.physical_notes,
-      ct.code AS container_code, ct.shelf_level, ct.type AS container_type,
-      s.code AS shelf_code, s.room_name, s.aisle,
-      pc.created_at, pc.updated_at
-    FROM physical_copies pc
-    INNER JOIN containers ct ON pc.container_id = ct.id
-    INNER JOIN shelves s ON ct.shelf_id = s.id
-    WHERE pc.edition_id = $1
-    ORDER BY pc.copy_number ASC, pc.id ASC;
-  `;
-
-    const [headlinesResult, copiesResult] = await Promise.all([
-        pool.query(headlinesQuery, [id]),
-        pool.query(copiesQuery, [id])
-    ]);
+    const { publications, users, headlines, physical_copies, ...base } = edition;
 
     return {
-        ...edition,
-        headlines: headlinesResult.rows,
-        physical_copies: copiesResult.rows
+        ...base,
+        publication_issn: publications.issn,
+        publication_name: publications.name,
+        publisher_name: publications.publisher_name,
+        origin_city: publications.origin_city,
+        publication_type: publications.type,
+        publication_periodicity: publications.periodicity,
+        cataloger_name: `${users.first_name} ${users.last_name}`,
+        headlines: headlines.map(({ categories, ...h }) => ({
+            ...h,
+            category_name: categories?.name ?? null
+        })),
+        physical_copies: physical_copies.map(({ containers, ...pc }) => ({
+            ...pc,
+            container_code: containers.code,
+            shelf_level: containers.shelf_level,
+            container_type: containers.type,
+            shelf_code: containers.shelves.code,
+            room_name: containers.shelves.room_name,
+            aisle: containers.shelves.aisle
+        }))
     };
 };
 
 // POST crear nueva edición usando el ID del trabajador autenticado (cataloged_by)
 export const createEdition = async (data, catalogedBy) => {
-    const query = `
-    INSERT INTO editions (
-      publication_id, cataloged_by, edition_number, publication_date,
-      cover_thumbnail_url, page_count, is_special_edition, summary
-    )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-    RETURNING *;
-  `;
-
-    const values = [
-        data.publication_id,
-        catalogedBy,
-        data.edition_number,
-        data.publication_date,
-        data.cover_thumbnail_url,
-        data.page_count,
-        data.is_special_edition,
-        data.summary ?? null
-    ];
-
-    const result = await pool.query(query, values);
-    return result.rows[0];
+    return await prisma.editions.create({
+        data: {
+            publication_id: data.publication_id,
+            cataloged_by: Number(catalogedBy),
+            edition_number: data.edition_number,
+            publication_date: toUtcDate(data.publication_date),
+            cover_thumbnail_url: data.cover_thumbnail_url,
+            page_count: data.page_count,
+            is_special_edition: data.is_special_edition,
+            summary: data.summary ?? null
+        },
+        select: EDITION_BASE_SELECT
+    });
 };
 
-// PUT actualización parcial de una edición con COALESCE
+// PUT actualización parcial de una edición
 export const updateEdition = async (id, data) => {
-    const query = `
-    UPDATE editions
-    SET
-      publication_id      = COALESCE($1, publication_id),
-      edition_number      = COALESCE($2, edition_number),
-      publication_date    = COALESCE($3, publication_date),
-      cover_thumbnail_url = COALESCE($4, cover_thumbnail_url),
-      page_count          = COALESCE($5, page_count),
-      is_special_edition  = COALESCE($6, is_special_edition),
-      summary             = COALESCE($7, summary),
-      updated_at          = NOW()
-    WHERE id = $8
-    RETURNING *;
-  `;
-
-    const values = [
-        data.publication_id ?? null,
-        data.edition_number ?? null,
-        data.publication_date ?? null,
-        data.cover_thumbnail_url ?? null,
-        data.page_count ?? null,
-        data.is_special_edition ?? null,
-        data.summary ?? null,
-        id
-    ];
-
-    const result = await pool.query(query, values);
-    return result.rows[0] || null;
+    try {
+        return await prisma.editions.update({
+            where: { id: Number(id) },
+            data: {
+                ...(data.publication_id !== undefined && { publication_id: data.publication_id }),
+                ...(data.edition_number !== undefined && { edition_number: data.edition_number }),
+                ...(data.publication_date !== undefined && { publication_date: toUtcDate(data.publication_date) }),
+                ...(data.cover_thumbnail_url !== undefined && { cover_thumbnail_url: data.cover_thumbnail_url }),
+                ...(data.page_count !== undefined && { page_count: data.page_count }),
+                ...(data.is_special_edition !== undefined && { is_special_edition: data.is_special_edition }),
+                ...(data.summary !== undefined && { summary: data.summary }),
+                updated_at: new Date()
+            },
+            select: EDITION_BASE_SELECT
+        });
+    } catch (error) {
+        if (error?.code === 'P2025') return null;
+        throw error;
+    }
 };
 
 // DELETE eliminar edición por ID
 export const deleteEdition = async (id) => {
-    const query = `
-    DELETE FROM editions
-    WHERE id = $1
-    RETURNING *;
-  `;
-    const result = await pool.query(query, [id]);
-    return result.rows[0] || null;
+    try {
+        return await prisma.editions.delete({
+            where: { id: Number(id) },
+            select: EDITION_BASE_SELECT
+        });
+    } catch (error) {
+        if (error?.code === 'P2025') return null;
+        throw error;
+    }
 };

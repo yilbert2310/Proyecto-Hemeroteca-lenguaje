@@ -1,40 +1,56 @@
-import { pool } from '../config/db.js';
+import { prisma } from '../config/prisma.js';
 
 // GET catálogo de roles del sistema
 export const getAllRoles = async () => {
-    const query = `
-    SELECT id, name, description, is_active, created_at, updated_at
-    FROM roles
-    ORDER BY id ASC;
-  `;
-    const result = await pool.query(query);
-    return result.rows;
+    return await prisma.roles.findMany({
+        select: {
+            id: true,
+            name: true,
+            description: true,
+            is_active: true,
+            created_at: true,
+            updated_at: true
+        },
+        orderBy: { id: 'asc' }
+    });
 };
 
 // GET catálogo público de publicaciones periódicas activas
 export const getActivePublications = async () => {
-    const query = `
-    SELECT
-      id, issn, name, publisher_name, origin_city,
-      type, periodicity, foundation_year, description,
-      is_active, created_at, updated_at
-    FROM publications
-    WHERE is_active = true
-    ORDER BY name ASC;
-  `;
-    const result = await pool.query(query);
-    return result.rows;
+    return await prisma.publications.findMany({
+        where: { is_active: true },
+        select: {
+            id: true,
+            issn: true,
+            name: true,
+            publisher_name: true,
+            origin_city: true,
+            type: true,
+            periodicity: true,
+            foundation_year: true,
+            description: true,
+            is_active: true,
+            created_at: true,
+            updated_at: true
+        },
+        orderBy: { name: 'asc' }
+    });
 };
 
 // GET catálogo topográfico de estantes
 export const getAllShelves = async () => {
-    const query = `
-    SELECT
-      id, code, room_name, aisle, levels_count,
-      is_climate_controlled, is_active, created_at, updated_at
-    FROM shelves
-    ORDER BY id ASC;
-  `;
-    const result = await pool.query(query);
-    return result.rows;
+    return await prisma.shelves.findMany({
+        select: {
+            id: true,
+            code: true,
+            room_name: true,
+            aisle: true,
+            levels_count: true,
+            is_climate_controlled: true,
+            is_active: true,
+            created_at: true,
+            updated_at: true
+        },
+        orderBy: { id: 'asc' }
+    });
 };

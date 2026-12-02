@@ -1,24 +1,29 @@
-import { pool } from '../config/db.js';
+import { prisma } from '../config/prisma.js';
 import { hashPassword } from './auth.utils.js';
 
 const encryptInitialUsers = async () => {
     try {
-        // Clave real que usaremos para entrar con los 4 trabajadores en las pruebas
+        const pendingUsers = await prisma.users.findMany({
+            where: { password_hash: 'PENDIENTE_BCRYPT' },
+            select: { id: true, first_name: true, email: true }
+        });
+
+        if (pendingUsers.length === 0) {
+            console.log('No hay usuarios pendientes de encriptación.');
+            return;
+        }
+
         const encrypted = await hashPassword('Hemeroteca123+');
+        await prisma.users.updateMany({
+            where: { password_hash: 'PENDIENTE_BCRYPT' },
+            data: { password_hash: encrypted, updated_at: new Date() }
+        });
 
-        const result = await pool.query(
-            `UPDATE users 
-       SET password_hash = $1, updated_at = NOW() 
-       WHERE password_hash = 'PENDIENTE_BCRYPT' 
-       RETURNING id, first_name, email, password_hash;`,
-            [encrypted]
-        );
-
-        console.log('Usuarios encriptados en Neon:', result.rows);
+        console.log('Usuarios encriptados en Neon:', pendingUsers);
     } catch (error) {
         console.error('Error encriptando usuarios:', error.message);
     } finally {
-        await pool.end();
+        await prisma.$disconnect();
     }
 };
 

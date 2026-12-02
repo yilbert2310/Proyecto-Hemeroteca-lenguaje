@@ -1,100 +1,120 @@
-import { pool } from '../config/db.js';
+import { prisma } from '../config/prisma.js';
 import { hashPassword } from '../utils/auth.utils.js';
 
-// GET todos los usuarios (con INNER JOIN para traer el nombre real del rol, nunca el password_hash)
+const USER_PUBLIC_SELECT = {
+    id: true,
+    document_id: true,
+    first_name: true,
+    last_name: true,
+    gender: true,
+    email: true,
+    phone: true,
+    status: true,
+    last_login: true,
+    created_at: true,
+    roles: { select: { name: true } }
+};
+
+const flattenUserRole = ({ roles, ...user }) => ({
+    ...user,
+    role: roles.name
+});
+
+// GET todos los usuarios (sin password_hash, con rol aplanado)
 export const getAllUsers = async () => {
-    const query = `
-    SELECT 
-      u.id, u.document_id, u.first_name, u.last_name, u.gender,
-      u.email, u.phone, u.status, u.last_login,
-      r.name AS role, u.created_at
-    FROM users u
-    INNER JOIN roles r ON u.role_id = r.id
-    ORDER BY u.id ASC;
-  `;
-    const result = await pool.query(query);
-    return result.rows;
+    const users = await prisma.users.findMany({
+        select: USER_PUBLIC_SELECT,
+        orderBy: { id: 'asc' }
+    });
+    return users.map(flattenUserRole);
 };
 
 // GET un solo usuario por ID
 export const getUserById = async (id) => {
-    const query = `
-    SELECT 
-      u.id, u.document_id, u.first_name, u.last_name, u.gender,
-      u.email, u.phone, u.status, u.last_login,
-      r.name AS role, u.created_at
-    FROM users u
-    INNER JOIN roles r ON u.role_id = r.id
-    WHERE u.id = $1;
-  `;
-    const result = await pool.query(query, [id]);
-    return result.rows[0] || null;
+    const user = await prisma.users.findUnique({
+        where: { id: Number(id) },
+        select: USER_PUBLIC_SELECT
+    });
+    return user ? flattenUserRole(user) : null;
 };
 
-// POST crear un nuevo trabajador (encriptando su clave automáticamente con Bcrypt)
+// POST crear trabajador con contraseña encriptada por Bcrypt
 export const createUser = async (data) => {
     const passwordHash = await hashPassword(data.password);
 
-    const query = `
-    INSERT INTO users (
-      role_id, document_id, first_name, last_name, gender, email, password_hash, phone
-    )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-    RETURNING id, role_id, document_id, first_name, last_name, gender, email, phone, status, created_at;
-  `;
-
-    const values = [
-        data.role_id,
-        data.document_id,
-        data.first_name,
-        data.last_name,
-        data.gender,
-        data.email,
-        passwordHash,
-        data.phone ?? null
-    ];
-
-    const result = await pool.query(query, values);
-    return result.rows[0];
+    return await prisma.users.create({
+        data: {
+            role_id: data.role_id,
+            document_id: data.document_id,
+            first_name: data.first_name,
+            last_name: data.last_name,
+            gender: data.gender,
+            email: data.email,
+            password_hash: passwordHash,
+            phone: data.phone ?? null
+        },
+        select: {
+            id: true,
+            role_id: true,
+            document_id: true,
+            first_name: true,
+            last_name: true,
+            gender: true,
+            email: true,
+            phone: true,
+            status: true,
+            created_at: true
+        }
+    });
 };
 
-// PUT actualizar campos de un usuario existente
+// PUT actualización parcial de un usuario existente
 export const updateUser = async (id, data) => {
-    const query = `
-    UPDATE users
-    SET
-      role_id    = COALESCE($1, role_id),
-      first_name = COALESCE($2, first_name),
-      last_name  = COALESCE($3, last_name),
-      gender     = COALESCE($4, gender),
-      phone      = COALESCE($5, phone),
-      status     = COALESCE($6, status),
-      updated_at = NOW()
-    WHERE id = $7
-    RETURNING id, role_id, document_id, first_name, last_name, gender, email, phone, status, updated_at;
-  `;
-
-    const values = [
-        data.role_id ?? null,
-        data.first_name ?? null,
-        data.last_name ?? null,
-        data.gender ?? null,
-        data.phone ?? null,
-        data.status ?? null,
-        id
-    ];
-
-    const result = await pool.query(query, values);
-    return result.rows[0] || null;
+    try {
+        return await prisma.users.update({
+            where: { id: Number(id) },
+            data: {
+                ...(data.role_id !== undefined && { role_id: data.role_id }),
+                ...(data.first_name !== undefined && { first_name: data.first_name }),
+                ...(data.last_name !== undefined && { last_name: data.last_name }),
+                ...(data.gender !== undefined && { gender: data.gender }),
+                ...(data.phone !== undefined && { phone: data.phone }),
+                ...(data.status !== undefined && { status: data.status }),
+                updated_at: new Date()
+            },
+            select: {
+                id: true,
+                role_id: true,
+                document_id: true,
+                first_name: true,
+                last_name: true,
+                gender: true,
+                email: true,
+                phone: true,
+                status: true,
+                updated_at: true
+            }
+        });
+    } catch (error) {
+        if (error?.code === 'P2025') return null;
+        throw error;
+    }
 };
 
 // DELETE eliminar un usuario por ID
 export const deleteUser = async (id) => {
-    const query = `
-    DELETE FROM users
-    WHERE id = $1
-    RETURNING id, first_name, last_name, email;
-  `;
-    const result = await pool.query(query, [id]);
-    return result.rows[0] || null;
+    try {
+        return await prisma.users.delete({
+            where: { id: Number(id) },
+            select: {
+                id: true,
+                first_name: true,
+                last_name: true,
+                email: true
+            }
+        });
+    } catch (error) {
+        if (error?.code === 'P2025') return null;
+        throw error;
+    }
 };

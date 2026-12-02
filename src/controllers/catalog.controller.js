@@ -1,15 +1,12 @@
 import { getAllRoles, getActivePublications, getAllShelves } from '../services/catalog.service.js';
+import { handlePrismaError } from '../utils/prismaError.utils.js';
 
 export const getRolesController = async (req, res) => {
     try {
         const roles = await getAllRoles();
         return res.status(200).json({ total: roles.length, data: roles });
     } catch (error) {
-        return res.status(500).json({
-            message: 'Error al listar el catálogo de roles',
-            type: 'error',
-            error: error.message
-        });
+        return handlePrismaError(error, res, { fallbackMessage: 'Error al listar el catálogo de roles' });
     }
 };
 
@@ -18,11 +15,7 @@ export const getPublicationsController = async (req, res) => {
         const publications = await getActivePublications();
         return res.status(200).json({ total: publications.length, data: publications });
     } catch (error) {
-        return res.status(500).json({
-            message: 'Error al listar publicaciones periódicas activas',
-            type: 'error',
-            error: error.message
-        });
+        return handlePrismaError(error, res, { fallbackMessage: 'Error al listar publicaciones periódicas activas' });
     }
 };
 
@@ -31,10 +24,6 @@ export const getShelvesController = async (req, res) => {
         const shelves = await getAllShelves();
         return res.status(200).json({ total: shelves.length, data: shelves });
     } catch (error) {
-        return res.status(500).json({
-            message: 'Error al listar el catálogo de estantes',
-            type: 'error',
-            error: error.message
-        });
+        return handlePrismaError(error, res, { fallbackMessage: 'Error al listar el catálogo de estantes' });
     }
 };

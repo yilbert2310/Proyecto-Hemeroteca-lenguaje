@@ -1,112 +1,131 @@
-import { pool } from '../config/db.js';
+import { prisma } from '../config/prisma.js';
 
-// GET inventario topográfico completo (cota, diario, sala, estante, nivel, caja, conservación y disponibilidad)
+const PHYSICAL_COPY_BASE_SELECT = {
+    id: true,
+    edition_id: true,
+    container_id: true,
+    call_number: true,
+    copy_number: true,
+    conservation_status: true,
+    availability_status: true,
+    is_complete: true,
+    physical_notes: true,
+    created_at: true,
+    updated_at: true
+};
+
+// GET inventario topográfico completo (cota, diario, sala, estante, nivel, caja y estado)
 export const getAllPhysicalCopies = async () => {
-    const query = `
-    SELECT
-      pc.id,
-      pc.call_number,
-      pc.copy_number,
-      pc.edition_id,
-      e.edition_number,
-      e.publication_date,
-      p.id AS publication_id,
-      p.name AS publication_name,
-      s.id AS shelf_id,
-      s.room_name,
-      s.aisle,
-      s.code AS shelf_code,
-      s.is_climate_controlled,
-      c.id AS container_id,
-      c.shelf_level,
-      c.code AS container_code,
-      c.type AS container_type,
-      c.date_range_label,
-      pc.conservation_status,
-      pc.availability_status,
-      pc.is_complete,
-      pc.physical_notes,
-      pc.created_at,
-      pc.updated_at
-    FROM physical_copies pc
-    INNER JOIN editions e ON pc.edition_id = e.id
-    INNER JOIN publications p ON e.publication_id = p.id
-    INNER JOIN containers c ON pc.container_id = c.id
-    INNER JOIN shelves s ON c.shelf_id = s.id
-    ORDER BY pc.id ASC;
-  `;
+    const copies = await prisma.physical_copies.findMany({
+        select: {
+            ...PHYSICAL_COPY_BASE_SELECT,
+            editions: {
+                select: {
+                    edition_number: true,
+                    publication_date: true,
+                    publications: { select: { id: true, name: true } }
+                }
+            },
+            containers: {
+                select: {
+                    id: true,
+                    shelf_level: true,
+                    code: true,
+                    type: true,
+                    date_range_label: true,
+                    shelves: {
+                        select: {
+                            id: true,
+                            room_name: true,
+                            aisle: true,
+                            code: true,
+                            is_climate_controlled: true
+                        }
+                    }
+                }
+            }
+        },
+        orderBy: { id: 'asc' }
+    });
 
-    const result = await pool.query(query);
-    return result.rows;
+    return copies.map(({ editions, containers, ...pc }) => ({
+        id: pc.id,
+        call_number: pc.call_number,
+        copy_number: pc.copy_number,
+        edition_id: pc.edition_id,
+        edition_number: editions.edition_number,
+        publication_date: editions.publication_date,
+        publication_id: editions.publications.id,
+        publication_name: editions.publications.name,
+        shelf_id: containers.shelves.id,
+        room_name: containers.shelves.room_name,
+        aisle: containers.shelves.aisle,
+        shelf_code: containers.shelves.code,
+        is_climate_controlled: containers.shelves.is_climate_controlled,
+        container_id: containers.id,
+        shelf_level: containers.shelf_level,
+        container_code: containers.code,
+        container_type: containers.type,
+        date_range_label: containers.date_range_label,
+        conservation_status: pc.conservation_status,
+        availability_status: pc.availability_status,
+        is_complete: pc.is_complete,
+        physical_notes: pc.physical_notes,
+        created_at: pc.created_at,
+        updated_at: pc.updated_at
+    }));
 };
 
 // POST registrar un nuevo ejemplar físico en su contenedor
 export const createPhysicalCopy = async (data) => {
-    const query = `
-    INSERT INTO physical_copies (
-      edition_id, container_id, call_number, copy_number,
-      conservation_status, availability_status, is_complete, physical_notes
-    )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-    RETURNING *;
-  `;
-
-    const values = [
-        data.edition_id,
-        data.container_id,
-        data.call_number,
-        data.copy_number,
-        data.conservation_status,
-        data.availability_status,
-        data.is_complete,
-        data.physical_notes ?? null
-    ];
-
-    const result = await pool.query(query, values);
-    return result.rows[0];
+    return await prisma.physical_copies.create({
+        data: {
+            edition_id: data.edition_id,
+            container_id: data.container_id,
+            call_number: data.call_number,
+            copy_number: data.copy_number,
+            conservation_status: data.conservation_status,
+            availability_status: data.availability_status,
+            is_complete: data.is_complete,
+            physical_notes: data.physical_notes ?? null
+        },
+        select: PHYSICAL_COPY_BASE_SELECT
+    });
 };
 
-// PUT reubicar contenedor o actualizar estado físico/disponibilidad con COALESCE
+// PUT reubicar contenedor o actualizar estado físico/disponibilidad
 export const updatePhysicalCopy = async (id, data) => {
-    const query = `
-    UPDATE physical_copies
-    SET
-      edition_id          = COALESCE($1, edition_id),
-      container_id        = COALESCE($2, container_id),
-      call_number         = COALESCE($3, call_number),
-      copy_number         = COALESCE($4, copy_number),
-      conservation_status = COALESCE($5, conservation_status),
-      availability_status = COALESCE($6, availability_status),
-      is_complete         = COALESCE($7, is_complete),
-      physical_notes      = COALESCE($8, physical_notes),
-      updated_at          = NOW()
-    WHERE id = $9
-    RETURNING *;
-  `;
-
-    const values = [
-        data.edition_id ?? null,
-        data.container_id ?? null,
-        data.call_number ?? null,
-        data.copy_number ?? null,
-        data.conservation_status ?? null,
-        data.availability_status ?? null,
-        data.is_complete ?? null,
-        data.physical_notes ?? null,
-        id
-    ];
-
-    const result = await pool.query(query, values);
-    return result.rows[0] || null;
+    try {
+        return await prisma.physical_copies.update({
+            where: { id: Number(id) },
+            data: {
+                ...(data.edition_id !== undefined && { edition_id: data.edition_id }),
+                ...(data.container_id !== undefined && { container_id: data.container_id }),
+                ...(data.call_number !== undefined && { call_number: data.call_number }),
+                ...(data.copy_number !== undefined && { copy_number: data.copy_number }),
+                ...(data.conservation_status !== undefined && { conservation_status: data.conservation_status }),
+                ...(data.availability_status !== undefined && { availability_status: data.availability_status }),
+                ...(data.is_complete !== undefined && { is_complete: data.is_complete }),
+                ...(data.physical_notes !== undefined && { physical_notes: data.physical_notes }),
+                updated_at: new Date()
+            },
+            select: PHYSICAL_COPY_BASE_SELECT
+        });
+    } catch (error) {
+        if (error?.code === 'P2025') return null;
+        throw error;
+    }
 };
 
 // DELETE eliminar ejemplar físico por ID
 export const deletePhysicalCopy = async (id) => {
-    const query = `
-    DELETE FROM physical_copies
-    WHERE id = $1
-    RETURNING *;
-  `;
-    const result = await pool.query(query, [id]);
-    return result.rows[0] || null;
+    try {
+        return await prisma.physical_copies.delete({
+            where: { id: Number(id) },
+            select: PHYSICAL_COPY_BASE_SELECT
+        });
+    } catch (error) {
+        if (error?.code === 'P2025') return null;
+        throw error;
+    }
 };

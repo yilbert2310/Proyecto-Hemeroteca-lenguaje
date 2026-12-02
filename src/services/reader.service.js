@@ -1,81 +1,69 @@
-import { pool } from '../config/db.js';
+import { prisma } from '../config/prisma.js';
+
+const READER_BASE_SELECT = {
+    id: true,
+    document_id: true,
+    first_name: true,
+    last_name: true,
+    phone: true,
+    email: true,
+    category: true,
+    institution: true,
+    status: true,
+    created_at: true,
+    updated_at: true
+};
 
 // GET listar lectores con filtro opcional por cédula (?document_id=)
 export const getAllReaders = async (documentId) => {
-    const values = [];
-    let whereClause = '';
+    const where = typeof documentId === 'string' && documentId.trim()
+        ? { document_id: { contains: documentId.trim(), mode: 'insensitive' } }
+        : {};
 
-    if (documentId) {
-        values.push(`%${documentId.trim()}%`);
-        whereClause = 'WHERE document_id ILIKE $1';
-    }
-
-    const query = `
-    SELECT *
-    FROM readers
-    ${whereClause}
-    ORDER BY id ASC;
-  `;
-
-    const result = await pool.query(query, values);
-    return result.rows;
+    return await prisma.readers.findMany({
+        where,
+        select: READER_BASE_SELECT,
+        orderBy: { id: 'asc' }
+    });
 };
 
-// POST registrar un nuevo lector externo (investigador, estudiante, periodista, etc.)
+// POST registrar un nuevo lector externo
 export const createReader = async (data) => {
-    const query = `
-    INSERT INTO readers (
-      document_id, first_name, last_name, phone, email, category, institution, status
-    )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-    RETURNING *;
-  `;
-
-    const values = [
-        data.document_id,
-        data.first_name,
-        data.last_name,
-        data.phone ?? null,
-        data.email ?? null,
-        data.category,
-        data.institution ?? null,
-        data.status
-    ];
-
-    const result = await pool.query(query, values);
-    return result.rows[0];
+    return await prisma.readers.create({
+        data: {
+            document_id: data.document_id,
+            first_name: data.first_name,
+            last_name: data.last_name,
+            phone: data.phone ?? null,
+            email: data.email ?? null,
+            category: data.category,
+            institution: data.institution ?? null,
+            status: data.status
+        },
+        select: READER_BASE_SELECT
+    });
 };
 
-// PUT actualizar datos o estado (active / suspended) de un lector con COALESCE
+// PUT actualizar datos o estado (active / suspended) de un lector
 export const updateReader = async (id, data) => {
-    const query = `
-    UPDATE readers
-    SET
-      document_id = COALESCE($1, document_id),
-      first_name  = COALESCE($2, first_name),
-      last_name   = COALESCE($3, last_name),
-      phone       = COALESCE($4, phone),
-      email       = COALESCE($5, email),
-      category    = COALESCE($6, category),
-      institution = COALESCE($7, institution),
-      status      = COALESCE($8, status),
-      updated_at  = NOW()
-    WHERE id = $9
-    RETURNING *;
-  `;
-
-    const values = [
-        data.document_id ?? null,
-        data.first_name ?? null,
-        data.last_name ?? null,
-        data.phone ?? null,
-        data.email ?? null,
-        data.category ?? null,
-        data.institution ?? null,
-        data.status ?? null,
-        id
-    ];
-
-    const result = await pool.query(query, values);
-    return result.rows[0] || null;
+    try {
+        return await prisma.readers.update({
+            where: { id: Number(id) },
+            data: {
+                ...(data.document_id !== undefined && { document_id: data.document_id }),
+                ...(data.first_name !== undefined && { first_name: data.first_name }),
+                ...(data.last_name !== undefined && { last_name: data.last_name }),
+                ...(data.phone !== undefined && { phone: data.phone }),
+                ...(data.email !== undefined && { email: data.email }),
+                ...(data.category !== undefined && { category: data.category }),
+                ...(data.institution !== undefined && { institution: data.institution }),
+                ...(data.status !== undefined && { status: data.status }),
+                updated_at: new Date()
+            },
+            select: READER_BASE_SELECT
+        });
+    } catch (error) {
+        if (error?.code === 'P2025') return null;
+        throw error;
+    }
 };

@@ -6,6 +6,7 @@ import {
     updateEdition,
     deleteEdition
 } from '../services/edition.service.js';
+import { handlePrismaError } from '../utils/prismaError.utils.js';
 
 export const getEditionsController = async (req, res) => {
     try {
@@ -25,18 +26,14 @@ export const getEditionsController = async (req, res) => {
         const editions = await getAllEditions({ topic, year: parsedYear });
         return res.status(200).json({ total: editions.length, data: editions });
     } catch (error) {
-        return res.status(500).json({
-            message: 'Error al buscar ediciones hemerográficas',
-            type: 'error',
-            error: error.message
-        });
+        return handlePrismaError(error, res, { fallbackMessage: 'Error al buscar ediciones hemerográficas' });
     }
 };
 
 export const getEditionByIdController = async (req, res) => {
     try {
         const id = Number(req.params.id);
-        if (Number.isNaN(id) || id <= 0) {
+        if (!Number.isInteger(id) || id <= 0) {
             return res.status(400).json({ message: 'El ID debe ser un número válido', type: 'error' });
         }
 
@@ -47,11 +44,7 @@ export const getEditionByIdController = async (req, res) => {
 
         return res.status(200).json({ data: edition });
     } catch (error) {
-        return res.status(500).json({
-            message: 'Error al obtener el detalle de la edición',
-            type: 'error',
-            error: error.message
-        });
+        return handlePrismaError(error, res, { fallbackMessage: 'Error al obtener el detalle de la edición' });
     }
 };
 
@@ -66,29 +59,17 @@ export const createEditionController = async (req, res) => {
             });
         }
 
-        // El catalogador se asigna automáticamente desde el Token JWT (req.user.id)
         const newEdition = await createEdition(validation.data, req.user.id);
         return res.status(201).json({
             message: 'Edición catalogada exitosamente',
             data: newEdition
         });
     } catch (error) {
-        if (error.code === '23505') {
-            return res.status(409).json({
-                message: 'Ya existe una edición registrada con esos datos únicos',
-                type: 'error'
-            });
-        }
-        if (error.code === '23503') {
-            return res.status(400).json({
-                message: 'El publication_id indicado no existe en el catálogo de publicaciones',
-                type: 'error'
-            });
-        }
-        return res.status(500).json({
-            message: 'Error al registrar la edición',
-            type: 'error',
-            error: error.message
+        return handlePrismaError(error, res, {
+            uniqueMessage: 'Ya existe una edición registrada con esos datos únicos',
+            fkMessage: 'El publication_id indicado no existe en el catálogo de publicaciones',
+            fkStatus: 400,
+            fallbackMessage: 'Error al registrar la edición'
         });
     }
 };
@@ -96,7 +77,7 @@ export const createEditionController = async (req, res) => {
 export const updateEditionController = async (req, res) => {
     try {
         const id = Number(req.params.id);
-        if (Number.isNaN(id) || id <= 0) {
+        if (!Number.isInteger(id) || id <= 0) {
             return res.status(400).json({ message: 'El ID debe ser un número válido', type: 'error' });
         }
 
@@ -119,22 +100,12 @@ export const updateEditionController = async (req, res) => {
             data: updatedEdition
         });
     } catch (error) {
-        if (error.code === '23505') {
-            return res.status(409).json({
-                message: 'Conflicto: datos duplicados al actualizar la edición',
-                type: 'error'
-            });
-        }
-        if (error.code === '23503') {
-            return res.status(400).json({
-                message: 'El publication_id indicado no existe en el catálogo de publicaciones',
-                type: 'error'
-            });
-        }
-        return res.status(500).json({
-            message: 'Error al actualizar la edición',
-            type: 'error',
-            error: error.message
+        return handlePrismaError(error, res, {
+            uniqueMessage: 'Conflicto: datos duplicados al actualizar la edición',
+            fkMessage: 'El publication_id indicado no existe en el catálogo de publicaciones',
+            fkStatus: 400,
+            notFoundMessage: 'Edición no encontrada',
+            fallbackMessage: 'Error al actualizar la edición'
         });
     }
 };
@@ -142,7 +113,7 @@ export const updateEditionController = async (req, res) => {
 export const deleteEditionController = async (req, res) => {
     try {
         const id = Number(req.params.id);
-        if (Number.isNaN(id) || id <= 0) {
+        if (!Number.isInteger(id) || id <= 0) {
             return res.status(400).json({ message: 'El ID debe ser un número válido', type: 'error' });
         }
 
@@ -156,16 +127,11 @@ export const deleteEditionController = async (req, res) => {
             data: deletedEdition
         });
     } catch (error) {
-        if (error.code === '23503') {
-            return res.status(409).json({
-                message: 'No se puede eliminar: esta edición tiene titulares o ejemplares físicos asociados',
-                type: 'error'
-            });
-        }
-        return res.status(500).json({
-            message: 'Error al eliminar la edición',
-            type: 'error',
-            error: error.message
+        return handlePrismaError(error, res, {
+            fkMessage: 'No se puede eliminar: esta edición tiene titulares o ejemplares físicos asociados',
+            fkStatus: 409,
+            notFoundMessage: 'Edición no encontrada',
+            fallbackMessage: 'Error al eliminar la edición'
         });
     }
 };

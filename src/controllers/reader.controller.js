@@ -1,5 +1,6 @@
 import { createReaderSchema, updateReaderSchema } from '../models/reader.schema.js';
 import { getAllReaders, createReader, updateReader } from '../services/reader.service.js';
+import { handlePrismaError } from '../utils/prismaError.utils.js';
 
 export const getReadersController = async (req, res) => {
     try {
@@ -7,11 +8,7 @@ export const getReadersController = async (req, res) => {
         const readers = await getAllReaders(document_id);
         return res.status(200).json({ total: readers.length, data: readers });
     } catch (error) {
-        return res.status(500).json({
-            message: 'Error al listar lectores',
-            type: 'error',
-            error: error.message
-        });
+        return handlePrismaError(error, res, { fallbackMessage: 'Error al listar lectores' });
     }
 };
 
@@ -32,22 +29,11 @@ export const createReaderController = async (req, res) => {
             data: newReader
         });
     } catch (error) {
-        if (error.code === '23505') {
-            return res.status(409).json({
-                message: 'Ya existe un lector registrado con esa cédula (document_id)',
-                type: 'error'
-            });
-        }
-        if (error.code === '23503') {
-            return res.status(400).json({
-                message: 'Referencia foránea inválida al registrar lector',
-                type: 'error'
-            });
-        }
-        return res.status(500).json({
-            message: 'Error al registrar lector',
-            type: 'error',
-            error: error.message
+        return handlePrismaError(error, res, {
+            uniqueMessage: 'Ya existe un lector registrado con esa cédula (document_id)',
+            fkMessage: 'Referencia foránea inválida al registrar lector',
+            fkStatus: 400,
+            fallbackMessage: 'Error al registrar lector'
         });
     }
 };
@@ -55,7 +41,7 @@ export const createReaderController = async (req, res) => {
 export const updateReaderController = async (req, res) => {
     try {
         const id = Number(req.params.id);
-        if (Number.isNaN(id) || id <= 0) {
+        if (!Number.isInteger(id) || id <= 0) {
             return res.status(400).json({ message: 'El ID debe ser un número válido', type: 'error' });
         }
 
@@ -78,22 +64,12 @@ export const updateReaderController = async (req, res) => {
             data: updatedReader
         });
     } catch (error) {
-        if (error.code === '23505') {
-            return res.status(409).json({
-                message: 'Ya existe otro lector registrado con esa cédula (document_id)',
-                type: 'error'
-            });
-        }
-        if (error.code === '23503') {
-            return res.status(400).json({
-                message: 'Referencia foránea inválida al actualizar lector',
-                type: 'error'
-            });
-        }
-        return res.status(500).json({
-            message: 'Error al actualizar lector',
-            type: 'error',
-            error: error.message
+        return handlePrismaError(error, res, {
+            uniqueMessage: 'Ya existe otro lector registrado con esa cédula (document_id)',
+            fkMessage: 'Referencia foránea inválida al actualizar lector',
+            fkStatus: 400,
+            notFoundMessage: 'Lector no encontrado',
+            fallbackMessage: 'Error al actualizar lector'
         });
     }
 };

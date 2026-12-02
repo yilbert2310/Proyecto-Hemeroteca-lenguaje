@@ -6,20 +6,21 @@ import {
     updateUser,
     deleteUser
 } from '../services/user.service.js';
+import { handlePrismaError } from '../utils/prismaError.utils.js';
 
 export const getUsersController = async (req, res) => {
     try {
         const users = await getAllUsers();
         return res.status(200).json({ total: users.length, data: users });
     } catch (error) {
-        return res.status(500).json({ message: 'Error al listar usuarios', error: error.message });
+        return handlePrismaError(error, res, { fallbackMessage: 'Error al listar usuarios' });
     }
 };
 
 export const getUserByIdController = async (req, res) => {
     try {
         const id = Number(req.params.id);
-        if (Number.isNaN(id)) {
+        if (!Number.isInteger(id) || id <= 0) {
             return res.status(400).json({ message: 'El ID debe ser un número válido', type: 'error' });
         }
 
@@ -30,7 +31,7 @@ export const getUserByIdController = async (req, res) => {
 
         return res.status(200).json({ data: user });
     } catch (error) {
-        return res.status(500).json({ message: 'Error al buscar usuario', error: error.message });
+        return handlePrismaError(error, res, { fallbackMessage: 'Error al buscar usuario' });
     }
 };
 
@@ -51,28 +52,19 @@ export const createUserController = async (req, res) => {
             data: newUser
         });
     } catch (error) {
-        // 23505 = Código de PostgreSQL cuando se viola una columna UNIQUE (correo o cédula repetida)
-        if (error.code === '23505') {
-            return res.status(409).json({
-                message: 'Ya existe un usuario registrado con ese correo o cédula',
-                type: 'error'
-            });
-        }
-        // 23503 = Código de PostgreSQL cuando el role_id enviado no existe en la tabla roles
-        if (error.code === '23503') {
-            return res.status(400).json({
-                message: 'El role_id indicado no existe en la tabla de roles',
-                type: 'error'
-            });
-        }
-        return res.status(500).json({ message: 'Error al crear usuario', error: error.message });
+        return handlePrismaError(error, res, {
+            uniqueMessage: 'Ya existe un usuario registrado con ese correo o cédula',
+            fkMessage: 'El role_id indicado no existe en la tabla de roles',
+            fkStatus: 400,
+            fallbackMessage: 'Error al crear usuario'
+        });
     }
 };
 
 export const updateUserController = async (req, res) => {
     try {
         const id = Number(req.params.id);
-        if (Number.isNaN(id)) {
+        if (!Number.isInteger(id) || id <= 0) {
             return res.status(400).json({ message: 'El ID debe ser un número válido', type: 'error' });
         }
 
@@ -95,14 +87,20 @@ export const updateUserController = async (req, res) => {
             data: updatedUser
         });
     } catch (error) {
-        return res.status(500).json({ message: 'Error al actualizar usuario', error: error.message });
+        return handlePrismaError(error, res, {
+            uniqueMessage: 'Ya existe otro usuario registrado con ese correo o cédula',
+            fkMessage: 'El role_id indicado no existe en la tabla de roles',
+            fkStatus: 400,
+            notFoundMessage: 'Usuario no encontrado',
+            fallbackMessage: 'Error al actualizar usuario'
+        });
     }
 };
 
 export const deleteUserController = async (req, res) => {
     try {
         const id = Number(req.params.id);
-        if (Number.isNaN(id)) {
+        if (!Number.isInteger(id) || id <= 0) {
             return res.status(400).json({ message: 'El ID debe ser un número válido', type: 'error' });
         }
 
@@ -116,12 +114,11 @@ export const deleteUserController = async (req, res) => {
             data: deletedUser
         });
     } catch (error) {
-        if (error.code === '23503') {
-            return res.status(409).json({
-                message: 'No se puede eliminar: este empleado tiene ediciones o préstamos registrados en el historial',
-                type: 'error'
-            });
-        }
-        return res.status(500).json({ message: 'Error al eliminar usuario', error: error.message });
+        return handlePrismaError(error, res, {
+            fkMessage: 'No se puede eliminar: este empleado tiene ediciones o préstamos registrados en el historial',
+            fkStatus: 409,
+            notFoundMessage: 'Usuario no encontrado',
+            fallbackMessage: 'Error al eliminar usuario'
+        });
     }
 };
