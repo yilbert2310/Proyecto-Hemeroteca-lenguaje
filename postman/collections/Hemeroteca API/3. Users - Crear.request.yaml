@@ -1,0 +1,30 @@
+﻿$kind: http-request
+description: ""
+url: http://localhost:3000/api/v1/users
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"role_id\": 3,\r
+
+    \  \"document_id\": \"V-31555888\",\r
+
+    \  \"first_name\": \"Marcos\",\r
+
+    \  \"last_name\": \"PernÃ­a\",\r
+
+    \  \"gender\": \"male\",\r
+
+    \  \"email\": \"marcos.pernia@hemeroteca.gob.ve\",\r
+
+    \  \"password\": \"Hemeroteca123+\",\r
+
+    \  \"phone\": \"04147889922\"\r
+
+    }"
+auth:
+  type: bearer
+  credentials:
+    token: {{token}}
+order: 3000

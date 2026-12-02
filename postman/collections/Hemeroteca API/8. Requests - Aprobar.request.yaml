@@ -1,0 +1,18 @@
+﻿$kind: http-request
+description: ""
+url: http://localhost:3000/api/v1/consultation-requests/1
+method: PUT
+body:
+  type: json
+  content: "{\r
+
+    \  \"status\": \"approved\",\r
+
+    \  \"staff_notes\": \"Aprobado en sala por Maiby GarcÃ­a para consulta en Mesa 01\"\r
+
+    }"
+auth:
+  type: bearer
+  credentials:
+    token: {{token}}
+order: 9000

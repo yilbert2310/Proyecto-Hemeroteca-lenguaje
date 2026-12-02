@@ -1,0 +1,28 @@
+﻿$kind: http-request
+description: ""
+url: http://localhost:3000/api/v1/editions
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"publication_id\": 1,\r
+
+    \  \"edition_number\": \"ED-9999\",\r
+
+    \  \"publication_date\": \"1981-05-10\",\r
+
+    \  \"cover_thumbnail_url\": \"https://hemeroteca.gob.ve/covers/ln-1981-05-10.jpg\",\r
+
+    \  \"page_count\": 24,\r
+
+    \  \"is_special_edition\": false,\r
+
+    \  \"summary\": \"CrÃ³nica de prueba para exposiciÃ³n de Lenguaje III\"\r
+
+    }"
+auth:
+  type: bearer
+  credentials:
+    token: {{token}}
+order: 6000

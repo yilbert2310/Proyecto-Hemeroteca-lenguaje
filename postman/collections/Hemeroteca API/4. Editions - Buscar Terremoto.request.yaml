@@ -1,0 +1,7 @@
+$kind: http-request
+description: ""
+url: http://localhost:3000/api/v1/editions?topic=terremoto
+method: GET
+queryParams:
+  topic: terremoto
+order: 5000

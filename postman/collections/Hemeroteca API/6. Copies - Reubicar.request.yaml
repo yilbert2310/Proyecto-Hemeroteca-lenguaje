@@ -1,0 +1,18 @@
+﻿$kind: http-request
+description: ""
+url: http://localhost:3000/api/v1/physical-copies/1
+method: PUT
+body:
+  type: json
+  content: "{\r
+
+    \  \"conservation_status\": \"good\",\r
+
+    \  \"physical_notes\": \"Verificado por catalogaciÃ³n para consulta en sala\"\r
+
+    }"
+auth:
+  type: bearer
+  credentials:
+    token: {{token}}
+order: 7000

@@ -1,0 +1,20 @@
+$kind: http-request
+description: ""
+url: http://localhost:3000/api/v1/consultation-requests
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"reader_id\": 1,\r
+
+    \  \"origin\": \"web_form\",\r
+
+    \  \"scheduled_date\": \"2026-11-27\",\r
+
+    \  \"time_slot\": \"morning\",\r
+
+    \  \"search_topic\": \"Crónicas del Terremoto de San Cristóbal 1980\"\r
+
+    }"
+order: 8000
