@@ -1,4 +1,4 @@
-﻿$kind: http-request
+$kind: http-request
 description: ""
 url: http://localhost:3000/api/v1/users
 method: POST
@@ -8,23 +8,23 @@ body:
 
     \  \"role_id\": 3,\r
 
-    \  \"document_id\": \"V-31555888\",\r
+    \  \"document_id\": \"V-30999888\",\r
 
-    \  \"first_name\": \"Marcos\",\r
+    \  \"first_name\": \"Prueba\",\r
 
-    \  \"last_name\": \"PernÃ­a\",\r
+    \  \"last_name\": \"Correo\",\r
 
     \  \"gender\": \"male\",\r
 
-    \  \"email\": \"marcos.pernia@hemeroteca.gob.ve\",\r
+    \  \"email\": \"ygtg23@gmail.com\",\r
 
     \  \"password\": \"Hemeroteca123+\",\r
 
-    \  \"phone\": \"04147889922\"\r
+    \  \"phone\": \"04147001122\"\r
 
     }"
 auth:
   type: bearer
   credentials:
-    token: {{token}}
+    token: "{{json_web_token_07g8}}"
 order: 3000

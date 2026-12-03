@@ -12,3 +12,6 @@ variables:
   - key: json_web_token_1ecg
     secret: true
     disabled: false
+  - key: json_web_token_07g8
+    secret: true
+    disabled: false

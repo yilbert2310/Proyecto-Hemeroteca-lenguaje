@@ -1,5 +1,11 @@
 import { prisma } from '../config/prisma.js';
-import { comparePassword, generateToken } from '../utils/auth.utils.js';
+import {
+    comparePassword,
+    generateTemporaryPassword,
+    generateToken,
+    hashPassword
+} from '../utils/auth.utils.js';
+import { sendRecoveryPasswordEmail } from '../utils/mail.utils.js';
 
 export const authenticateUser = async (email, password) => {
     // password_hash se selecciona solo para verificación interna con Bcrypt y jamás sale del servicio
@@ -87,5 +93,53 @@ export const getProfileService = async (userId) => {
     return {
         ...user,
         role: user.roles.name
+    };
+};
+
+// Recupera contraseña enviando clave temporal al correo y actualizando el hash solo si el envío fue exitoso
+export const recoverPasswordService = async (email) => {
+    const user = await prisma.users.findUnique({
+        where: { email: email.toLowerCase() },
+        select: {
+            id: true,
+            first_name: true,
+            email: true,
+            status: true
+        }
+    });
+
+    if (!user) {
+        const error = new Error('No existe ningún usuario registrado con ese correo electrónico');
+        error.statusCode = 404;
+        throw error;
+    }
+
+    if (user.status !== 'active') {
+        const error = new Error('La cuenta no se encuentra activa para recuperar contraseña');
+        error.statusCode = 403;
+        throw error;
+    }
+
+    const temporaryPassword = generateTemporaryPassword(10);
+    const newHash = await hashPassword(temporaryPassword);
+
+    const mailResult = await sendRecoveryPasswordEmail({
+        to: user.email,
+        firstName: user.first_name,
+        temporaryPassword
+    });
+
+    await prisma.users.update({
+        where: { id: user.id },
+        data: {
+            password_hash: newHash,
+            updated_at: new Date()
+        },
+        select: { id: true }
+    });
+
+    return {
+        email: user.email,
+        mailMode: mailResult.mode
     };
 };
