@@ -1,0 +1,606 @@
+{
+  "info": {
+    "_postman_id": "a7f2c9d1-4b3e-4e8a-9c61-hemeroteca2026",
+    "name": "Hemeroteca de San Cristóbal — API v1 (Automatizada)",
+    "description": "Colección Postman v2.1 con autenticación JWT automatizada por roles (master, cataloger, room_attendant) y pruebas pm.test listas para ejecución en vivo.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000", "type": "string" },
+    { "key": "masterToken", "value": "", "type": "string" },
+    { "key": "catalogerToken", "value": "", "type": "string" },
+    { "key": "attendantToken", "value": "", "type": "string" },
+    { "key": "createdUserId", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "01. Health y Catálogos",
+      "item": [
+        {
+          "name": "Health Check (Neon + Prisma) [200]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Total roles = 4', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(Number(json.database.total_roles)).to.eql(4);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/health"
+          }
+        },
+        {
+          "name": "Catálogo Público de Publicaciones [200]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Retorna listado data[]', () => pm.expect(pm.response.json().data).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/publications"
+          }
+        },
+        {
+          "name": "Catálogo de Roles (Master) [200]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('4 roles registrados', () => pm.expect(pm.response.json().total).to.eql(4));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{masterToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/roles"
+          }
+        },
+        {
+          "name": "Catálogo de Estantes (Autenticado) [200]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Retorna estantes', () => pm.expect(pm.response.json().data).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{masterToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/shelves"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Auth y Perfil JWT",
+      "item": [
+        {
+          "name": "Login Inválido (Validación Zod) [400]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Devuelve errores de Zod', () => pm.expect(pm.response.json().errors).to.be.an('array').that.is.not.empty);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"correo-invalido\",\n  \"password\": \"123\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Login Clave Errónea [401]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"yilbert.torres@hemeroteca.gob.ve\",\n  \"password\": \"ClaveIncorrecta999\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Login Master (Guarda masterToken) [200]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login Master 200 OK', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  pm.collectionVariables.set('masterToken', json.token);",
+                  "  pm.test('Sin password_hash y rol master', () => {",
+                  "    pm.expect(json.user.password_hash).to.be.undefined;",
+                  "    pm.expect(json.user.role).to.eql('master');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"yilbert.torres@hemeroteca.gob.ve\",\n  \"password\": \"Hemeroteca123+\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Login Cataloger (Guarda catalogerToken) [200]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login Cataloger 200 OK', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  pm.collectionVariables.set('catalogerToken', json.token);",
+                  "  pm.test('Rol cataloger', () => pm.expect(json.user.role).to.eql('cataloger'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"rosa.rodriguez@hemeroteca.gob.ve\",\n  \"password\": \"Hemeroteca123+\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Login Room Attendant (Guarda attendantToken) [200]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login Room Attendant 200 OK', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  pm.collectionVariables.set('attendantToken', json.token);",
+                  "  pm.test('Rol room_attendant', () => pm.expect(json.user.role).to.eql('room_attendant'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"maiby.garcia@hemeroteca.gob.ve\",\n  \"password\": \"Hemeroteca123+\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Perfil Sin Token [401]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401 sin token', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/profile"
+          }
+        },
+        {
+          "name": "Perfil Con Bearer Token (Master) [200]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Perfil seguro sin password_hash', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.user.password_hash).to.be.undefined;",
+                  "  pm.expect(json.user.role).to.eql('master');",
+                  "  pm.expect(json.user.roles.name).to.eql('master');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{masterToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/profile"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Usuarios (RBAC)",
+      "item": [
+        {
+          "name": "Listar Usuarios con Room Attendant (Bloqueado) [403]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{attendantToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/users"
+          }
+        },
+        {
+          "name": "Listar Usuarios con Master [200]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Ningún usuario expone password_hash', () => {",
+                  "  const users = pm.response.json().data;",
+                  "  users.forEach((u) => pm.expect(u.password_hash).to.be.undefined);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{masterToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/users"
+          }
+        },
+        {
+          "name": "Crear Usuario con Master [201]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "  const json = pm.response.json();",
+                  "  pm.collectionVariables.set('createdUserId', String(json.data.id));",
+                  "  pm.test('Sin password_hash', () => pm.expect(json.data.password_hash).to.be.undefined);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{masterToken}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role_id\": 3,\n  \"document_id\": \"V-99{{$timestamp}}\",\n  \"first_name\": \"Usuario\",\n  \"last_name\": \"Demo\",\n  \"gender\": \"male\",\n  \"email\": \"demo.{{$timestamp}}@hemeroteca.gob.ve\",\n  \"password\": \"Hemeroteca123+\",\n  \"phone\": \"04140000000\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/users"
+          }
+        },
+        {
+          "name": "Eliminar Usuario Creado con Master [200]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{masterToken}}", "type": "string" }]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/users/{{createdUserId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Ediciones y Ejemplares Físicos",
+      "item": [
+        {
+          "name": "Buscar Ediciones (?topic=terremoto) [200]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Devuelve resultados aplanados', () => {",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data).to.be.an('array').that.is.not.empty;",
+                  "  pm.expect(data[0].publication_name).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/editions?topic=terremoto",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "editions"],
+              "query": [{ "key": "topic", "value": "terremoto" }]
+            }
+          }
+        },
+        {
+          "name": "Catalogar Edición con Cataloger [201]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{catalogerToken}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"publication_id\": 1,\n  \"edition_number\": \"ED-DEMO-{{$timestamp}}\",\n  \"publication_date\": \"1985-05-10\",\n  \"cover_thumbnail_url\": \"https://hemeroteca.gob.ve/covers/demo-1985.jpg\",\n  \"page_count\": 24,\n  \"is_special_edition\": false,\n  \"summary\": \"Edición catalogada de demostración técnica.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/editions"
+          }
+        },
+        {
+          "name": "Actualizar Ejemplar 1 con Room Attendant (Bloqueado) [403]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{attendantToken}}", "type": "string" }]
+            },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conservation_status\": \"good\",\n  \"physical_notes\": \"Intento no autorizado desde sala\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/physical-copies/1"
+          }
+        },
+        {
+          "name": "Actualizar Ejemplar 1 con Cataloger [200]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{catalogerToken}}", "type": "string" }]
+            },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"container_id\": 1,\n  \"conservation_status\": \"good\",\n  \"physical_notes\": \"Verificado por catalogación para consulta en sala\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/physical-copies/1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Solicitudes de Consulta",
+      "item": [
+        {
+          "name": "Crear Solicitud Pública (web_form) [201]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reader_id\": 1,\n  \"origin\": \"web_form\",\n  \"scheduled_date\": \"2026-12-10\",\n  \"time_slot\": \"morning\",\n  \"search_topic\": \"Terremoto de San Cristóbal 1980\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/consultation-requests"
+          }
+        },
+        {
+          "name": "Atender/Aprobar Solicitud 1 con Room Attendant [200]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Asigna attended_by desde JWT', () => pm.expect(pm.response.json().data.attended_by).to.eql(4));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{attendantToken}}", "type": "string" }]
+            },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"approved\",\n  \"staff_notes\": \"Ejemplar verificado y listo para entrega en sala\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/consultation-requests/1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Manejo de Errores",
+      "item": [
+        {
+          "name": "Ruta Inexistente [404 JSON]",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));",
+                  "pm.test('Formato JSON error', () => pm.expect(pm.response.json().type).to.eql('error'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/ruta-inexistente"
+          }
+        }
+      ]
+    }
+  ]
+}

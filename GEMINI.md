@@ -66,3 +66,10 @@ Todo recurso REST debe respetar esta separación sin mezclar responsabilidades:
 6. **Convenciones REST e idioma:** rutas en **inglés y plural** bajo `/api/v1/<recurso>` (kebab-case si son compuestas, ej. `/api/v1/request-items`). Mensajes JSON de respuesta y comentarios breves explicativos en **español**.
 7. **Fechas `@db.Date` en Prisma:** convertir cadenas `YYYY-MM-DD` validadas por Zod usando `new Date(\`${fecha}T00:00:00.000Z\`)` y actualizar `updated_at: new Date()` en cada `update`.
 8. **Higiene y secretos:** nunca imprimir ni versionar `.env`, credenciales de Neon ni `JWT_SECRET`. Verificar sintaxis con `node --check` y probar cada endpoint nuevo antes de dar por cerrada una tarea.
+
+## 6. Transacciones Atómicas en Ejercicios Compuestos (`prisma.$transaction`)
+Para operaciones que escriben en varias tablas (ej. entregar ejemplares en `request_items` y actualizar `physical_copies.availability_status`), encapsula toda la lógica en `await prisma.$transaction(async (tx) => { ... })` usando `tx` en cada consulta.
+Antes de insertar el préstamo, lee el ejemplar con `tx.physical_copies.findUnique({ where: { id }, select: { conservation_status: true, availability_status: true } })`: si `conservation_status === 'critical'` o `availability_status !== 'available'`, lanza un error controlado con `statusCode: 409` para abortar la transacción sin dejar datos a medias.
+A continuación crea el registro en `tx.request_items.create(...)` (usando `delivered_by: req.user.id`) y marca el ejemplar como `in_room` con `tx.physical_copies.update(...)`, garantizando rollback automático ante cualquier fallo.
+Si la devolución actualiza `return_condition` y `returned_at`, replica el mismo patrón atómico devolviendo `availability_status` a `available` (o `in_restoration` si regresó en estado `critical`).
+
